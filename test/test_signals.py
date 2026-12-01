@@ -7,6 +7,7 @@ from respx import MockRouter
 from snowplow_signals import (
     AttributeGroup,
     AttributeKey,
+    FormulaAttribute,
     Service,
     Signals,
     domain_userid,
@@ -183,6 +184,69 @@ class TestSignalsPublish:
 
         assert group_post_mock.called
         assert group_put_mock.called
+
+    def test_publish_keeps_formula_attributes(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        # An SDK that dropped formula_attributes would delete a group's formulas
+        # on update, since a PUT without the list removes them.
+        attribute_group = AttributeGroup(
+            name="carts",
+            attribute_key=domain_userid,
+            owner="test@example.com",
+            formula_attributes=[
+                FormulaAttribute(
+                    name="abandonment_rate",
+                    expression="carts_abandoned / carts_created",
+                    default_value=0,
+                )
+            ],
+        )
+
+        def check_formulas_sent(request):
+            body = json.loads(request.content)
+            assert body["formula_attributes"] == [
+                {
+                    "name": "abandonment_rate",
+                    "expression": "carts_abandoned / carts_created",
+                    "default_value": 0,
+                }
+            ]
+            return httpx.Response(
+                200,
+                json={
+                    "name": "carts",
+                    "attribute_key": {"name": "domain_userid"},
+                    "owner": "test@example.com",
+                    "is_published": True,
+                    "formula_attributes": [
+                        {
+                            "name": "abandonment_rate",
+                            "expression": "carts_abandoned / carts_created",
+                            "default_value": 0,
+                            "type": "double",
+                        }
+                    ],
+                },
+            )
+
+        respx_mock.post("http://localhost:8000/api/v1/registry/attribute_groups/").mock(
+            return_value=httpx.Response(400, json={})
+        )
+        respx_mock.put(
+            "http://localhost:8000/api/v1/registry/attribute_groups/carts/versions/1"
+        ).mock(side_effect=check_formulas_sent)
+
+        [applied] = signals_client.publish(objects=[attribute_group])
+
+        assert applied.formula_attributes == [
+            FormulaAttribute(
+                name="abandonment_rate",
+                expression="carts_abandoned / carts_created",
+                default_value=0,
+                type="double",
+            )
+        ]
 
     @pytest.mark.parametrize(
         "service_kwargs, expected_body_access_mode",
