@@ -397,6 +397,51 @@ class TestSignalsDelete:
         assert result is None
 
 
+class TestSignalsGetAttributeGroup:
+    def test_get_attribute_group_keeps_formula_attributes(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        respx_mock.get(
+            "http://localhost:8000/api/v1/registry/attribute_groups/carts"
+        ).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "name": "carts",
+                    "version": 3,
+                    "attribute_key": {"name": "domain_userid", "blobl_path": None},
+                    "attribute_key_or_name": "domain_userid",
+                    "full_name": "carts_v3",
+                    "feast_name": "carts_v3",
+                    "stream_source_name": None,
+                    "owner": "test@example.com",
+                    "formula_attributes": [
+                        {
+                            "name": "abandonment_rate",
+                            "expression": "carts_abandoned / carts_created",
+                            "default_value": 0,
+                            "type": "double",
+                        }
+                    ],
+                },
+            )
+        )
+
+        group = signals_client.get_attribute_group("carts")
+
+        assert [
+            formula.model_dump(exclude_none=True)
+            for formula in group.formula_attributes or []
+        ] == [
+            {
+                "name": "abandonment_rate",
+                "expression": "carts_abandoned / carts_created",
+                "default_value": 0,
+                "type": "double",
+            }
+        ]
+
+
 class TestSignalsGetAttributes:
     def test_get_service_attributes(
         self, respx_mock: MockRouter, signals_client: Signals
