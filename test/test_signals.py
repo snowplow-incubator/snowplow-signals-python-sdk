@@ -244,7 +244,6 @@ class TestSignalsPublish:
                 name="abandonment_rate",
                 expression="carts_abandoned / carts_created",
                 default_value=0,
-                type="double",
             )
         ]
 
