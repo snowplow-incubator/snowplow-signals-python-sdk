@@ -484,3 +484,9 @@ def test_attribute_ttl_defaults_to_none():
         events=[Event(name="page_view")],
     )
     assert attribute.ttl is None
+
+
+def test_formula_attribute_has_no_type_to_set():
+    # The API works out a formula's type and ignores one sent, so the model
+    # used to define a formula doesn't offer it.
+    assert "type" not in FormulaAttribute.model_fields
