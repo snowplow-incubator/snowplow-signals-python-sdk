@@ -61,7 +61,9 @@ from .model import (
     EventProperty,
 )
 from .model import FieldModel as Field
+from .model import FormulaAttributeInput as FormulaAttribute
 from .model import (
+    FormulaAttributeOutput,
     GetAttributeGroupAttributesRequest,
     GetServiceAttributesRequest,
 )
@@ -115,6 +117,8 @@ BatchSource
 Attribute
 
 Field
+FormulaAttribute
+FormulaAttributeOutput
 LinkAttributeKey
 Event
 # Interventions

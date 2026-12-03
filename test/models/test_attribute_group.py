@@ -15,6 +15,7 @@ from snowplow_signals.models import (
     Event,
     ExternalBatchAttributeGroup,
     Field,
+    FormulaAttribute,
     StreamAttributeGroup,
 )
 from snowplow_signals.signals import Signals
@@ -262,6 +263,71 @@ class TestAttributeGroupGetAttributes:
         )
         assert result is not None
 
+    def test_get_attributes_includes_formula_attributes(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        """get_attributes() requests the group's formula attributes too, and returns their values."""
+
+        group = StreamAttributeGroup(
+            name="carts",
+            version=1,
+            attribute_key=AttributeKey(name="domain_userid"),
+            owner="test@example.com",
+            attributes=[
+                Attribute(
+                    name="carts_created",
+                    aggregation="counter",
+                    type="int64",
+                    events=[Event(name="add_to_cart")],
+                ),
+                Attribute(
+                    name="carts_abandoned",
+                    aggregation="counter",
+                    type="int64",
+                    events=[Event(name="cart_abandoned")],
+                ),
+            ],
+            formula_attributes=[
+                FormulaAttribute(
+                    name="abandonment_rate",
+                    expression="carts_abandoned / carts_created",
+                ),
+                FormulaAttribute(
+                    name="has_abandoned", expression="carts_abandoned > 0"
+                ),
+            ],
+        )
+
+        def check_api_request(request):
+            body = json.loads(request.content)
+
+            assert set(body["attributes"]) == {
+                "carts_v1:carts_created",
+                "carts_v1:carts_abandoned",
+                "carts_v1:abandonment_rate",
+                "carts_v1:has_abandoned",
+            }
+
+            return httpx.Response(
+                200,
+                json={
+                    "domain_userid": ["user-123"],
+                    "carts_created": [4],
+                    "carts_abandoned": [1],
+                    "abandonment_rate": [0.25],
+                    "has_abandoned": [True],
+                },
+            )
+
+        respx_mock.post("http://localhost:8000/api/v1/get-online-attributes").mock(
+            side_effect=check_api_request
+        )
+
+        result = group.get_attributes(signals_client, "user-123")
+
+        assert result["abandonment_rate"] == 0.25
+        assert result["has_abandoned"] is True
+
 
 def test_stream_view_with_most_frequent_aggregation():
     """Test that StreamAttributeGroup accepts most_frequent aggregation."""
@@ -418,3 +484,9 @@ def test_attribute_ttl_defaults_to_none():
         events=[Event(name="page_view")],
     )
     assert attribute.ttl is None
+
+
+def test_formula_attribute_has_no_type_to_set():
+    # The API works out a formula's type and ignores one sent, so the model
+    # used to define a formula doesn't offer it.
+    assert "type" not in FormulaAttribute.model_fields
