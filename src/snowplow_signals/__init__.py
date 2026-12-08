@@ -32,6 +32,8 @@ from snowplow_signals.models import (
     EventSelection,
     ExternalBatchAttributeGroup,
     Field,
+    FormulaAttribute,
+    FormulaAttributeOutput,
 )
 from snowplow_signals.models import (
     InterventionCriteriaAllInput as InterventionCriteriaAll,
@@ -95,6 +97,8 @@ __all__ = [
     "Criteria",
     "Criterion",
     "Field",
+    "FormulaAttribute",
+    "FormulaAttributeOutput",
     "BatchSource",
     "AttributeKey",
     "LinkAttributeKey",

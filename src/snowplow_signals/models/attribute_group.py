@@ -67,8 +67,9 @@ class AttributeGroup(AttributeGroupInput):
         """
 
         attributes = [
-            attribute.name
-            for attribute in (self.attributes or []) + (self.fields or [])
+            *(attribute.name for attribute in self.attributes or []),
+            *(field.name for field in self.fields or []),
+            *(formula.name for formula in self.formula_attributes or []),
         ]
 
         return signals.get_group_attributes(
