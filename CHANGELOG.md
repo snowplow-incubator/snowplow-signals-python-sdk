@@ -1,5 +1,10 @@
 # Changelog
 
+# [0.5.0] - 2026-12-08
+
+- Support formula attributes on attribute groups (#180)
+- [AISP-1876] Return the predictive attribute score tier (#179)
+
 # [0.4.13] - 2026-11-17
 
 - Export public names via `__all__`, so type checkers no longer report `reportPrivateImportUsage` for names imported from `snowplow_signals` (#177)
