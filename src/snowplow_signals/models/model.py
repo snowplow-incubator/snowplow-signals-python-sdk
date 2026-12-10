@@ -1037,6 +1037,53 @@ class InterventionReference(BaseModel):
     version: int = Field(..., description="Intervention version", title="Version")
 
 
+class KeptAttribute(BaseModel):
+    name: str = Field(
+        ..., description="Attribute name in the purged group", title="Name"
+    )
+    shared_with: List[AttributeGroupReference] = Field(
+        ...,
+        description="Published attribute groups with the same attribute definition",
+        title="Shared With",
+    )
+
+
+class AttributeGroupDataPurgeResponse(BaseModel):
+    deleted_attributes: List[str] = Field(
+        ...,
+        description="Attributes whose stored values are being deleted in the background",
+        title="Deleted Attributes",
+    )
+    kept_attributes: List[KeptAttribute] = Field(
+        ...,
+        description="Attributes whose values are kept, and the published groups that read them",
+        title="Kept Attributes",
+    )
+
+
+class AttributeGroupDataStatusResponse(BaseModel):
+    status: Literal["present", "purging", "none"] = Field(
+        ...,
+        description="`present` while values of its attributes may be stored, `purging` while they are being deleted, `none` once nothing is left to delete",
+        title="Status",
+    )
+    another_purge_running: bool = Field(
+        ...,
+        description="Whether the data of another attribute group is being deleted; only one deletion runs at a time",
+        title="Another Purge Running",
+    )
+    deleted_attributes: List[str] = Field(
+        ...,
+        description="Attributes whose stored values a deletion would remove",
+        title="Deleted Attributes",
+    )
+    kept_attributes: List[KeptAttribute] = Field(
+        ...,
+        description="Attributes whose values a deletion would keep, and the published groups that read them",
+        title="Kept Attributes",
+    )
+
+
 class LinkAttributeKey(BaseModel):
     name: constr(pattern=r"^[A-Za-z0-9_]+$", min_length=1, max_length=128) = Field(
         ...,
