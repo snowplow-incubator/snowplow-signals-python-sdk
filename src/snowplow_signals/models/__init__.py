@@ -26,6 +26,8 @@ from .get_attributes_response import GetAttributesResponse
 from .interventions import RuleIntervention
 from .model import (
     AtomicProperty,
+    AttributeGroupDataPurgeResponse,
+    AttributeGroupDataStatusResponse,
     AttributeGroupReference,
     AttributeGroupResponse,
     AttributeKeyId,
@@ -116,6 +118,8 @@ GetServiceAttributesRequest
 GetAttributesResponse
 BatchSource
 Attribute
+AttributeGroupDataPurgeResponse
+AttributeGroupDataStatusResponse
 
 Field
 FormulaAttribute

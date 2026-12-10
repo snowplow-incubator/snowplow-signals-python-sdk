@@ -12,6 +12,8 @@ from .interventions_client import InterventionsClient
 from .models import (
     AgenticContextResponse,
     AttributeGroup,
+    AttributeGroupDataPurgeResponse,
+    AttributeGroupDataStatusResponse,
     AttributeGroupResponse,
     AttributeKey,
     AttributeKeyId,
@@ -164,6 +166,44 @@ class BaseSignalsWithApiClient:
         """
         attribute_group = self.registry.get_attribute_group(name, version)
         return attribute_group
+
+    def get_attribute_group_data_status(
+        self, name: str, version: int
+    ) -> AttributeGroupDataStatusResponse:
+        """
+        Returns whether an unpublished attribute group version has stored values
+        in the Profiles Store, and which attributes a purge would delete or keep.
+
+        Args:
+            name: The name of the attribute group.
+            version: The version of the attribute group.
+        Returns:
+            The data status: `present`, `purging` or `none`, whether another
+            purge is running, and the attributes a purge would delete and keep.
+        """
+        return self.registry.get_attribute_group_data_status(name=name, version=version)
+
+    def purge_attribute_group_data(
+        self, name: str, version: int
+    ) -> AttributeGroupDataPurgeResponse:
+        """
+        Deletes the stored values of an unpublished attribute group version from
+        the Profiles Store, without waiting for their TTLs to expire. The
+        attribute group version stays in the registry.
+
+        Values of attributes that a published attribute group version shares
+        (same definition) are kept. The deletion runs in the background: poll
+        get_attribute_group_data_status until its status is `none`.
+        Only one purge runs at a time, and published versions can't be purged:
+        both raise a SignalsAPIError with status code 409.
+
+        Args:
+            name: The name of the attribute group.
+            version: The version of the attribute group.
+        Returns:
+            The attributes whose values are being deleted, and those kept.
+        """
+        return self.registry.purge_attribute_group_data(name=name, version=version)
 
     def get_group_attributes(
         self,

@@ -3,6 +3,8 @@ from pydantic import BaseModel
 from .api_client import ApiClient, SignalsAPIError
 from .models import (
     AttributeGroup,
+    AttributeGroupDataPurgeResponse,
+    AttributeGroupDataStatusResponse,
     AttributeGroupResponse,
     AttributeKey,
     EventLog,
@@ -147,6 +149,24 @@ class RegistryClient:
             )
 
         return AttributeGroupResponse.model_validate(response)
+
+    def get_attribute_group_data_status(
+        self, name: str, version: int
+    ) -> AttributeGroupDataStatusResponse:
+        response = self.api_client.make_request(
+            method="GET",
+            endpoint=f"registry/attribute_groups/{name}/versions/{version}/data",
+        )
+        return AttributeGroupDataStatusResponse.model_validate(response)
+
+    def purge_attribute_group_data(
+        self, name: str, version: int
+    ) -> AttributeGroupDataPurgeResponse:
+        response = self.api_client.make_request(
+            method="DELETE",
+            endpoint=f"registry/attribute_groups/{name}/versions/{version}/data",
+        )
+        return AttributeGroupDataPurgeResponse.model_validate(response)
 
     def get_service(self, name: str) -> Service:
         response = self.api_client.make_request(
