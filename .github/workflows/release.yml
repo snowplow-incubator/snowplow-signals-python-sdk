@@ -1,71 +1,94 @@
 name: Release Python Package
 
-on:
-  workflow_dispatch:
-    inputs:
-      version_type:
-        description: "Version type to increment"
-        required: true
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-        default: "patch"
+# Publishes the version in pyproject.toml on main. Bump it in the release PR.
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency:
+  group: release
 
 jobs:
-  deploy:
+  test:
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  build:
+    needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Install Poetry
         run: python -m pip install poetry==2.5.2
 
-      - name: Install dependencies
-        run: poetry install
-
-      - name: Run tests
-        run: poetry run pytest
-
-      - name: Get current version
+      - name: Read and check version
         id: version
         run: |
-          CURRENT_VERSION=$(poetry version -s)
-          echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
-
-      - name: Increment version
-        id: new_version
-        run: |
-          CURRENT_VERSION=${{ steps.version.outputs.current_version }}
-          VERSION_TYPE=${{ github.event.inputs.version_type }}
-          NEW_VERSION=$(poetry run python scripts/version.py "$CURRENT_VERSION" "$VERSION_TYPE")
-          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
-
-      - name: Update version
-        run: |
-          poetry version ${{ steps.new_version.outputs.new_version }}
-
-      - name: Create and push tag
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add pyproject.toml
-          git commit -m "chore: release v${{ steps.new_version.outputs.new_version }}"
-          git tag -a "v${{ steps.new_version.outputs.new_version }}" -m "Release v${{ steps.new_version.outputs.new_version }}"
-          git push origin main
-          git push origin "v${{ steps.new_version.outputs.new_version }}"
+          VERSION=$(poetry version -s)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$VERSION is not a stable version. Set the release version in pyproject.toml through a PR."
+            exit 1
+          fi
+          EXISTING_TAG=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [[ -n "$EXISTING_TAG" ]]; then
+            echo "::error::v$VERSION is already released. Bump the version in pyproject.toml through a PR."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build package
         run: poetry build
 
-      - name: Publish to PyPI
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # No checkout or installs here: this job can publish to PyPI.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+      url: https://pypi.org/project/snowplow-signals/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  tag:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create and push tag
         env:
-          PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-        run: poetry publish --username __token__ --password $PYPI_API_TOKEN
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"

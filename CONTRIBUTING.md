@@ -72,14 +72,18 @@ We follow [Semantic Versioning](https://semver.org/):
 - Open up a new PR against `main` on GitHub
 - List all items ready to be released in the description
 - Add a `Prepare for x.x.x release` commit:
+	- Set the version with `poetry version x.x.x`
 	- Update the CHANGELOG.md:
 		- Include relevant features and fixes
 		- Exclude under-the-hood changes (renames, CI tweaks, formatting-only changes).
 - Go through the `Release Checklist` making sure all items are ticked
 - Merge into `main` using a merge commit
-- Run the Release workflow -> it will create and push the latest tags and publishes the new version to PyPI
+- Run the Release workflow on `main` -> it builds the version in `pyproject.toml`, waits for a reviewer to approve the `release` environment, publishes to PyPI and pushes the tag
 - Create or update the GitHub Release for the new tag and include the relevant changelog entry
 - Announce the release in the `#releases` Slack channel
+
+### Pre-releases
+Run the Pre-release workflow on a `release/<name>` branch. It commits the pre-release version and tag to that branch, then publishes to PyPI once a reviewer approves the `release` environment. Set the final version with `poetry version x.x.x` before merging into `main`.
 
 ### Release Checklist
 
@@ -88,5 +92,6 @@ Before releasing a new version, ensure all items below are completed:
 - [ ] All required changes/PRs merged into the release branch
 - [ ] All automated tests pass
 - [ ] Last commit added called `Prepare for x.x.x release`
+- [ ] Version in `pyproject.toml` is the version to release
 - [ ] Changelog is updated with the latest version
 - [ ] PR approved by at least one AI Team member
