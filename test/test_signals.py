@@ -10,6 +10,7 @@ from snowplow_signals import (
     FormulaAttribute,
     Service,
     Signals,
+    SignalsAPIError,
     domain_userid,
 )
 
@@ -485,3 +486,75 @@ class TestSignalsGetAttributes:
         )
         assert response["domain_userid"] == "user-123"
         assert response["page_views_count"] == 10
+
+
+class TestSignalsAttributeGroupDataPurge:
+    DATA_URL = (
+        "http://localhost:8000/api/v1/registry/attribute_groups/carts/versions/2/data"
+    )
+
+    def test_get_attribute_group_data_status(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        # Arrange
+        respx_mock.get(self.DATA_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "status": "present",
+                    "another_purge_running": False,
+                    "deleted_attributes": ["carts_abandoned"],
+                    "kept_attributes": [
+                        {
+                            "name": "carts_created",
+                            "shared_with": [{"name": "carts", "version": 3}],
+                        }
+                    ],
+                },
+            )
+        )
+
+        # Act
+        status = signals_client.get_attribute_group_data_status(name="carts", version=2)
+
+        # Assert
+        assert status.status == "present"
+        assert status.another_purge_running is False
+        assert status.deleted_attributes == ["carts_abandoned"]
+        assert status.kept_attributes[0].name == "carts_created"
+        assert status.kept_attributes[0].shared_with[0].name == "carts"
+        assert status.kept_attributes[0].shared_with[0].version == 3
+
+    def test_purge_attribute_group_data(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        # Arrange
+        purge_mock = respx_mock.delete(self.DATA_URL).mock(
+            return_value=httpx.Response(
+                202,
+                json={"deleted_attributes": ["carts_abandoned"], "kept_attributes": []},
+            )
+        )
+
+        # Act
+        result = signals_client.purge_attribute_group_data(name="carts", version=2)
+
+        # Assert
+        assert purge_mock.call_count == 1
+        assert result.deleted_attributes == ["carts_abandoned"]
+        assert result.kept_attributes == []
+
+    def test_purge_attribute_group_data_raises_on_conflict(
+        self, respx_mock: MockRouter, signals_client: Signals
+    ):
+        # Arrange
+        respx_mock.delete(self.DATA_URL).mock(
+            return_value=httpx.Response(
+                409, json={"detail": "Another attribute group's data is being deleted"}
+            )
+        )
+
+        # Act / Assert
+        with pytest.raises(SignalsAPIError) as error:
+            signals_client.purge_attribute_group_data(name="carts", version=2)
+        assert error.value.status_code == 409
