@@ -634,12 +634,13 @@ class TestAgenticAttributes:
         )
         assert updated.is_published is True
 
+    @pytest.mark.parametrize("status_code", [400, 409])
     def test_existing_attribute_is_updated(
-        self, respx_mock: MockRouter, api_client: ApiClient
+        self, respx_mock: MockRouter, api_client: ApiClient, status_code: int
     ):
         agentic_attribute = self._make_agentic_attribute(is_published=True)
         respx_mock.post(self.REGISTRY_URL).mock(
-            return_value=httpx.Response(400, json={"detail": "already exists"})
+            return_value=httpx.Response(status_code, json={"detail": "already exists"})
         )
         put_mock = respx_mock.put(f"{self.REGISTRY_URL}needs_help").mock(
             return_value=httpx.Response(

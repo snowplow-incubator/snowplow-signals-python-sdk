@@ -342,7 +342,7 @@ class RegistryClient:
                 data=payload,
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
                 response = self.api_client.make_request(
                     method="PUT",
                     endpoint=(f"registry/agentic_attributes/{agentic_attribute.name}"),
