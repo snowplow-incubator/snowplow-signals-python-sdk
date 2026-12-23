@@ -266,8 +266,9 @@ class BaseSignalsWithApiClient:
     ) -> AgenticAttributeResult:
         """
         Retrieves the most recently evaluated value of an agentic attribute
-        for an entity. Raises a SignalsAPIError with status 404 if the attribute
-        has not been evaluated for the entity yet.
+        for an entity. Raises a SignalsAPIError with status 404 if there is no
+        value for this name and identifier, for example because no trigger has
+        fired yet or the name is wrong.
 
         Args:
             name: The name of the agentic attribute.

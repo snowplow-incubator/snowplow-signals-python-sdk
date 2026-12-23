@@ -95,8 +95,10 @@ class AgenticAttribute(AgenticAttributeInput):
 
     @model_validator(mode="after")
     def _check_values_match_output_type(self) -> "AgenticAttribute":
-        if self.output_type == "enum" and not self.values:
-            raise ValueError("values are required when output_type is 'enum'.")
+        if self.output_type == "enum" and len(self.values or []) < 2:
+            raise ValueError(
+                "at least two values are required when output_type is 'enum'."
+            )
         if self.output_type != "enum" and self.values:
             raise ValueError(
                 f"values can only be set when output_type is 'enum', not '{self.output_type}'."

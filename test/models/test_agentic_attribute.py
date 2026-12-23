@@ -224,9 +224,18 @@ def test_wraps_bare_criteria_groups_in_a_trigger():
     assert trigger.criteria == group
 
 
-def test_enum_requires_values():
-    with pytest.raises(ValidationError, match="values are required"):
-        make_boolean_attribute(output_type="enum")
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param(None, id="no values"),
+        pytest.param(
+            [AgenticAttributeValue(name="stuck", description="Stuck.")], id="one value"
+        ),
+    ],
+)
+def test_enum_requires_at_least_two_values(values):
+    with pytest.raises(ValidationError, match="at least two values are required"):
+        make_boolean_attribute(output_type="enum", values=values)
 
 
 @pytest.mark.parametrize("output_type", ["boolean", "number"])

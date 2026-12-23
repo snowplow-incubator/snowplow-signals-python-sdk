@@ -18,6 +18,7 @@ from snowplow_signals import (
     RuleIntervention,
     Service,
     SignalsAPIError,
+    domain_sessionid,
     domain_userid,
 )
 from snowplow_signals.api_client import ApiClient
@@ -739,6 +740,46 @@ class TestAgenticAttributes:
             {"agentic_attributes": [{"name": "needs_help"}]},
             {"event_logs": [{"name": "my_event_log"}]},
         ]
+
+    def test_unpublishes_agentic_attributes_before_attribute_groups(
+        self, respx_mock: MockRouter, api_client: ApiClient
+    ):
+        attribute_group = AttributeGroup(
+            name="session_stats",
+            attribute_key=domain_sessionid,
+            owner="test@example.com",
+            attributes=[
+                Attribute(
+                    name="page_views",
+                    type="int32",
+                    events=[Event(name="page_view")],
+                    aggregation="counter",
+                )
+            ],
+            is_published=False,
+        )
+        agentic_attribute = self._make_agentic_attribute(is_published=False)
+        respx_mock.post("http://localhost:8000/api/v1/registry/attribute_groups/").mock(
+            return_value=httpx.Response(
+                200, json=attribute_group.model_dump(mode="json", by_alias=True)
+            )
+        )
+        respx_mock.post(self.REGISTRY_URL).mock(
+            return_value=httpx.Response(
+                200, json=self._registry_response(agentic_attribute)
+            )
+        )
+        respx_mock.post("http://localhost:8000/api/v1/engines/unpublish").mock(
+            return_value=httpx.Response(200, json={"status": "unpublished"})
+        )
+
+        registry_client = RegistryClient(api_client=api_client)
+        registry_client.create_or_update([attribute_group, agentic_attribute])
+
+        paths = [path for _, path, _ in self._calls(respx_mock)]
+        assert paths.index("/api/v1/engines/unpublish") < paths.index(
+            "/api/v1/registry/attribute_groups/"
+        )
 
     def test_deletes_agentic_attributes_before_event_logs(
         self, respx_mock: MockRouter, api_client: ApiClient

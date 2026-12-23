@@ -65,6 +65,14 @@ class RegistryClient:
             if not predictive_attribute.is_published and current is not None:
                 self.predictive_attributes.unpublish(current=current)
 
+        # The same goes for agentic attributes, whose triggers read attribute groups and
+        # whose contexts are event logs
+        for object in objects:
+            if isinstance(object, AgenticAttribute) and not object.is_published:
+                updated_objects.append(
+                    self._create_or_update_agentic_attribute(agentic_attribute=object)
+                )
+
         # First publish all attribute keys in case they are dependencies of attribute groups
         for object in objects:
             if isinstance(object, AttributeKey):
@@ -89,14 +97,6 @@ class RegistryClient:
                     self._create_or_update_intervention(intervention=object)
                 )
 
-        # Agentic attributes read event logs as their contexts, so take them off
-        # the engines before any event log they read is unpublished
-        for object in objects:
-            if isinstance(object, AgenticAttribute) and not object.is_published:
-                updated_objects.append(
-                    self._create_or_update_agentic_attribute(agentic_attribute=object)
-                )
-
         # Event logs depend on attribute keys, so publish them after the keys
         for object in objects:
             if isinstance(object, EventLog):
@@ -104,7 +104,7 @@ class RegistryClient:
                     self._create_or_update_event_log(event_log=object)
                 )
 
-        # ...and publish them only once the event logs they read are published
+        # Publish agentic attributes only once the event logs they read are published
         for object in objects:
             if isinstance(object, AgenticAttribute) and object.is_published:
                 updated_objects.append(
