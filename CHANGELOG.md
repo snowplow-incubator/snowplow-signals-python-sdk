@@ -1,5 +1,9 @@
 # Changelog
 
+# [0.5.1] - 2026-12-23
+
+- [AISP-1673] Update existing registry objects when the API returns 409. Earlier versions fail to publish or unpublish objects that already exist once the API returns 409 for them, so upgrade before then (#186)
+
 # [0.5.0] - 2026-12-08
 
 - Support formula attributes on attribute groups (#180)
