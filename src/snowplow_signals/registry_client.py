@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from .api_client import ApiClient, SignalsAPIError
+from .api_client import ALREADY_EXISTS_STATUS_CODES, ApiClient, SignalsAPIError
 from .models import (
     AttributeGroup,
     AttributeGroupResponse,
@@ -172,14 +172,21 @@ class RegistryClient:
                 data=self._model_dump(attribute_group),
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
-                response = self.api_client.make_request(
-                    method="PUT",
-                    endpoint=(
-                        f"registry/attribute_groups/{attribute_group.name}/versions/{attribute_group.version}"
-                    ),
-                    data=self._model_dump(attribute_group),
-                )
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
+                try:
+                    response = self.api_client.make_request(
+                        method="PUT",
+                        endpoint=(
+                            f"registry/attribute_groups/{attribute_group.name}/versions/{attribute_group.version}"
+                        ),
+                        data=self._model_dump(attribute_group),
+                    )
+                except SignalsAPIError as update_error:
+                    # Creating a published group is also refused with a 409 while
+                    # stored data of its attributes is being deleted
+                    if e.status_code == 409 and update_error.status_code == 404:
+                        raise e from update_error
+                    raise
             else:
                 raise e
 
@@ -200,7 +207,7 @@ class RegistryClient:
                 data=data,
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
                 response = self.api_client.make_request(
                     method="PUT",
                     endpoint=(f"registry/services/{service.name}"),
@@ -221,7 +228,7 @@ class RegistryClient:
                 data=self._model_dump(intervention),
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
                 response = self.api_client.make_request(
                     method="PUT",
                     endpoint=(
@@ -248,7 +255,7 @@ class RegistryClient:
                 data=payload,
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
                 response = self.api_client.make_request(
                     method="PUT",
                     endpoint=(f"registry/event_logs/{event_log.name}"),
@@ -316,7 +323,7 @@ class RegistryClient:
                 data=self._model_dump(attribute_key),
             )
         except SignalsAPIError as e:
-            if e.status_code == 400:
+            if e.status_code in ALREADY_EXISTS_STATUS_CODES:
                 response = self.api_client.make_request(
                     method="PUT",
                     endpoint=(f"registry/attribute_keys/{attribute_key.name}"),

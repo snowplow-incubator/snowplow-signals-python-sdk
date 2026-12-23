@@ -2,20 +2,36 @@ import json
 from datetime import timedelta
 
 import httpx
+import pytest
 from respx import MockRouter
 
 from snowplow_signals import (
     Attribute,
     AttributeGroup,
+    AttributeKey,
     BatchSource,
     Event,
+    EventLog,
+    EventLogAtomicProperty,
+    EventLogEvent,
+    EventSelection,
+    RuleIntervention,
+    Service,
+    SignalsAPIError,
     domain_userid,
 )
 from snowplow_signals.api_client import ApiClient
-from snowplow_signals.models import AttributeGroupResponse, AttributeKeyOutput
-from snowplow_signals.registry_client import RegistryClient
+from snowplow_signals.models import (
+    AttributeGroupResponse,
+    AttributeKeyOutput,
+    InterventionCriterion,
+    LinkAttributeKey,
+)
+from snowplow_signals.registry_client import RegistryClient, RegistryObject
 
 from .utils import MOCK_ORG_ID
+
+REGISTRY_URL = "http://localhost:8000/api/v1/registry"
 
 
 class TestRegistryClient:
@@ -420,3 +436,122 @@ class TestRegistryClient:
         registry_client.delete([intervention])
 
         assert delete_mock.called
+
+    @pytest.mark.parametrize("status_code", [400, 409])
+    @pytest.mark.parametrize(
+        ("registry_object", "create_path", "update_path"),
+        [
+            pytest.param(
+                AttributeGroup(
+                    name="my_group",
+                    version=2,
+                    attribute_key=domain_userid,
+                    owner="test@example.com",
+                ),
+                "attribute_groups/",
+                "attribute_groups/my_group/versions/2",
+                id="attribute_group",
+            ),
+            pytest.param(
+                Service(name="my_service", owner="test@example.com"),
+                "services/",
+                "services/my_service",
+                id="service",
+            ),
+            pytest.param(
+                RuleIntervention(
+                    name="my_intervention",
+                    version=2,
+                    owner="test@example.com",
+                    criteria=InterventionCriterion(
+                        attribute="my_group:my_attribute", operator=">", value=5
+                    ),
+                    target_attribute_keys=[LinkAttributeKey(name="user")],
+                ),
+                "interventions/",
+                "interventions/my_intervention/versions/2",
+                id="intervention",
+            ),
+            pytest.param(
+                EventLog(
+                    name="my_event_log",
+                    attribute_key=LinkAttributeKey(name="domain_sessionid"),
+                    events=[
+                        EventSelection(
+                            event=EventLogEvent(
+                                name="page_view",
+                                vendor="com.snowplowanalytics.snowplow",
+                                version="1-0-0",
+                            ),
+                            properties=[EventLogAtomicProperty(name="page_url")],
+                        )
+                    ],
+                    max_events=10,
+                    max_age_seconds=600,
+                ),
+                "event_logs/",
+                "event_logs/my_event_log",
+                id="event_log",
+            ),
+            pytest.param(
+                AttributeKey(name="my_key"),
+                "attribute_keys/",
+                "attribute_keys/my_key",
+                id="attribute_key",
+            ),
+        ],
+    )
+    def test_updates_object_that_already_exists(
+        self,
+        respx_mock: MockRouter,
+        api_client: ApiClient,
+        registry_object: RegistryObject,
+        create_path: str,
+        update_path: str,
+        status_code: int,
+    ):
+        create_mock = respx_mock.post(f"{REGISTRY_URL}/{create_path}").mock(
+            return_value=httpx.Response(status_code, json={"detail": "already exists"})
+        )
+        update_mock = respx_mock.put(f"{REGISTRY_URL}/{update_path}").mock(
+            side_effect=lambda request: httpx.Response(
+                200, json=json.loads(request.content)
+            )
+        )
+        if isinstance(registry_object, EventLog):
+            respx_mock.post(url__regex=r".*/engines/(un)?publish$").mock(
+                return_value=httpx.Response(200, json={})
+            )
+
+        [updated] = RegistryClient(api_client=api_client).create_or_update(
+            [registry_object]
+        )
+
+        assert update_mock.call_count == 1
+        assert (
+            update_mock.calls[0].request.content == create_mock.calls[0].request.content
+        )
+        assert updated.name == registry_object.name
+
+    def test_raises_create_conflict_when_attribute_group_does_not_exist(
+        self, respx_mock: MockRouter, api_client: ApiClient
+    ):
+        respx_mock.post(f"{REGISTRY_URL}/attribute_groups/").mock(
+            return_value=httpx.Response(
+                409, json={"detail": "publish it once the deletion finishes"}
+            )
+        )
+        respx_mock.put(f"{REGISTRY_URL}/attribute_groups/my_group/versions/1").mock(
+            return_value=httpx.Response(404, json={"detail": "not found"})
+        )
+
+        with pytest.raises(SignalsAPIError, match="once the deletion finishes"):
+            RegistryClient(api_client=api_client).create_or_update(
+                [
+                    AttributeGroup(
+                        name="my_group",
+                        attribute_key=domain_userid,
+                        owner="test@example.com",
+                    )
+                ]
+            )
