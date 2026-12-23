@@ -12,6 +12,10 @@ HTTP_METHODS = Literal["GET", "POST", "PUT", "DELETE"]
 X_SIGNALS_SDK_NAME = f"signals-py {version('snowplow-signals')}"
 DEFAULT_STREAM_CONNECT_TIMEOUT_SECONDS = 10.0
 
+# The registry refuses to create an existing object with either of these, depending
+# on the resource and API version. Both can also mean something else.
+ALREADY_EXISTS_STATUS_CODES = (400, 409)
+
 
 class ApiClient:
     def __init__(

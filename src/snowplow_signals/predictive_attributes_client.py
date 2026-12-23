@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .api_client import ApiClient, SignalsAPIError
+from .api_client import ALREADY_EXISTS_STATUS_CODES, ApiClient, SignalsAPIError
 from .models import (
     PredictiveAttribute,
     PredictiveAttributeResponse,
@@ -50,9 +50,9 @@ class PredictiveAttributesClient:
             )
             return PredictiveAttributeResponse.model_validate(response)
         except SignalsAPIError as e:
-            if e.status_code != 400:
+            if e.status_code not in ALREADY_EXISTS_STATUS_CODES:
                 raise e
-            # A 400 can also be a validation error, so only treat it as
+            # The refusal can also be a validation error, so only treat it as
             # "already exists" if the version can be fetched
             existing = self.get_if_exists(
                 predictive_attribute.name, predictive_attribute.version

@@ -92,14 +92,16 @@ class TestCreatePredictiveAttribute:
         assert "is_published" not in body
         assert response.full_name == "purchase_propensity_v2"
 
+    @pytest.mark.parametrize("status_code", [400, 409])
     def test_updates_description_and_owner_when_definition_unchanged(
         self,
         respx_mock: MockRouter,
         signals_client: Signals,
         predictive_attribute: PredictiveAttribute,
+        status_code: int,
     ):
         respx_mock.post(f"{PA_URL}/").mock(
-            return_value=httpx.Response(400, json={"detail": "already exists"})
+            return_value=httpx.Response(status_code, json={"detail": "already exists"})
         )
         respx_mock.get(f"{PA_URL}/purchase_propensity/versions/2").mock(
             return_value=httpx.Response(
@@ -168,14 +170,18 @@ class TestCreatePredictiveAttribute:
         with pytest.raises(ValueError, match="bump the version"):
             signals_client.create_predictive_attribute(predictive_attribute)
 
-    def test_raises_original_error_when_400_is_not_an_existing_version(
+    @pytest.mark.parametrize("status_code", [400, 409])
+    def test_raises_original_error_when_refusal_is_not_an_existing_version(
         self,
         respx_mock: MockRouter,
         signals_client: Signals,
         predictive_attribute: PredictiveAttribute,
+        status_code: int,
     ):
         respx_mock.post(f"{PA_URL}/").mock(
-            return_value=httpx.Response(400, json={"detail": "Invalid goal criteria"})
+            return_value=httpx.Response(
+                status_code, json={"detail": "Invalid goal criteria"}
+            )
         )
         respx_mock.get(f"{PA_URL}/purchase_propensity/versions/2").mock(
             return_value=httpx.Response(404, json={"detail": "not found"})
